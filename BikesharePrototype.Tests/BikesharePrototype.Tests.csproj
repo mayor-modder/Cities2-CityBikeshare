@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup><Compile Include="..\BikesharePrototype\ProviderInventory.cs" Link="ProviderInventory.cs" /><Compile Include="..\BikesharePrototype\OvernightCollectionClock.cs" Link="OvernightCollectionClock.cs" /><Compile Include="..\BikesharePrototype\ProviderFleetBook.cs" Link="ProviderFleetBook.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\BikesharePrototype\CustodyProbePolicy.cs" Link="CustodyProbePolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\BikesharePrototype\DistributionPolicy.cs" Link="DistributionPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\BikesharePrototype\BoundedJournal.cs" Link="BoundedJournal.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\BikesharePrototype\SpatialCandidateIndex.cs" Link="SpatialCandidateIndex.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\BikesharePrototype\CollectionRoutePlanner.cs" Link="CollectionRoutePlanner.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\BikesharePrototype\OptionalPrefabLookup.cs" Link="OptionalPrefabLookup.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\BikesharePrototype\ServiceFaultBoundary.cs" Link="ServiceFaultBoundary.cs" /></ItemGroup>
+</Project>

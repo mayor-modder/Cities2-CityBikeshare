@@ -1,0 +1,6 @@
+<PublishConfiguration>
+  <DisplayName>Bikeshare Prototype</DisplayName>
+  <ShortDescription>Local research prototype for bicycle pickup away from home and retrieval after a stop.</ShortDescription>
+  <Version>0.1.0</Version>
+  <GameVersion>1.6.2f1</GameVersion>
+</PublishConfiguration>

@@ -1,0 +1,37 @@
+**/bin/
+**/obj/
+**/Library/
+**/artifacts/
+**/__pycache__/
+.vs/
+*.user
+
+# Local logs, runtime evidence, saves and packaged builds
+*.log
+*.jsonl
+*.dmp
+*.pid
+*.dll
+*.pdb
+*.exe
+*.bundle
+*.so
+*.zip
+*.7z
+*.cok
+*.cok.*
+backups/
+playtests/
+
+# Credentials and machine-local settings
+.env
+.env.*
+!.env.example
+*.local.*
+*.pfx
+*.p12
+*.pem
+*.key
+*.pubxml.user
+.DS_Store
+Thumbs.db
