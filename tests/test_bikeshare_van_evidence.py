@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 
-PATH = Path(__file__).resolve().parents[1] / 'BikesharePrototype/verify_van_probe.py'
+PATH = Path(__file__).resolve().parents[1] / 'CityBikes/verify_van_probe.py'
 SPEC = importlib.util.spec_from_file_location('van_evidence', PATH)
 van = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(van)

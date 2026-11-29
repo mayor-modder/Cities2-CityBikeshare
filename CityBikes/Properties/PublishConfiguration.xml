@@ -1,0 +1,6 @@
+<PublishConfiguration>
+  <DisplayName>City Bikes</DisplayName>
+  <ShortDescription>Shared bicycles and scooters, enclosed stations, and real collection and delivery vehicles.</ShortDescription>
+  <Version>0.1.0</Version>
+  <GameVersion>1.6.4f1</GameVersion>
+</PublishConfiguration>

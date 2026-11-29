@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-PATH = Path(__file__).resolve().parents[1] / "BikesharePrototype/verify_collection_probe.py"
+PATH = Path(__file__).resolve().parents[1] / "CityBikes/verify_collection_probe.py"
 SPEC = importlib.util.spec_from_file_location("collection_evidence", PATH)
 collection = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(collection)

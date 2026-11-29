@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup><Compile Include="..\CityBikes\ProviderInventory.cs" Link="ProviderInventory.cs" /><Compile Include="..\CityBikes\OvernightCollectionClock.cs" Link="OvernightCollectionClock.cs" /><Compile Include="..\CityBikes\ProviderFleetBook.cs" Link="ProviderFleetBook.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\CityBikes\CustodyProbePolicy.cs" Link="CustodyProbePolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\DistributionPolicy.cs" Link="DistributionPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\BoundedJournal.cs" Link="BoundedJournal.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\SpatialCandidateIndex.cs" Link="SpatialCandidateIndex.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CollectionRoutePlanner.cs" Link="CollectionRoutePlanner.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\OptionalPrefabLookup.cs" Link="OptionalPrefabLookup.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\ServiceFaultBoundary.cs" Link="ServiceFaultBoundary.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CollectionWaitBook.cs" Link="CollectionWaitBook.cs" /><Compile Include="..\CityBikes\DistributionSettings.cs" Link="DistributionSettings.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\DistributionTour.cs" Link="DistributionTour.cs" /><Compile Include="..\CityBikes\DistributionSave.cs" Link="DistributionSave.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CollectionContinuation.cs" Link="CollectionContinuation.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CityBikesStationCatalog.cs" Link="CityBikesStationCatalog.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\DeliveryReceiverPolicy.cs" Link="DeliveryReceiverPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\PathOnlyReturnPolicy.cs" Link="PathOnlyReturnPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CityBikesMenuArtwork.cs" Link="CityBikesMenuArtwork.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\StationAvailability.cs" Link="StationAvailability.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\RecoveryLanePolicy.cs" Link="RecoveryLanePolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CityBikesDiagnostics.cs" Link="CityBikesDiagnostics.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\PaintBufferPolicy.cs" Link="PaintBufferPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\IndoorReturnPolicy.cs" Link="IndoorReturnPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\StationSignPlacement.cs" Link="StationSignPlacement.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CollectorPresentation.cs" Link="CollectorPresentation.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\DistributionCargo.cs" Link="DistributionCargo.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CargoDepotPolicy.cs" Link="CargoDepotPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\StationGarageRouting.cs" Link="StationGarageRouting.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\ProviderOfferPolicy.cs" Link="ProviderOfferPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\CustodianCleanupPolicy.cs" Link="CustodianCleanupPolicy.cs" /></ItemGroup>
+</Project>

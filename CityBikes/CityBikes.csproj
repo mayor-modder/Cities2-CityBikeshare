@@ -1,0 +1,103 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <Nullable>enable</Nullable>
+    <Configurations>Debug;Release</Configurations>
+    <Version>0.1.0</Version>
+    <AssemblyName>BikesharePrototype</AssemblyName>
+    <RootNamespace>Bikeshareprototype</RootNamespace>
+    <AssemblyTitle>City Bikes</AssemblyTitle>
+    <Product>City Bikes</Product>
+    <PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
+    <DisplayName>City Bikes</DisplayName>
+    <ShortDescription>Shared bicycles and scooters, enclosed stations, and real collection and delivery vehicles.</ShortDescription>
+    <GameVersion>1.6.4f1</GameVersion>
+  </PropertyGroup>
+
+  <Import Project="$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))\Mod.props" />
+  <Import Project="$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))\Mod.targets" />
+
+  <PropertyGroup>
+    <LangVersion>11.0</LangVersion>
+    <!-- Keep even a plain dotnet build out of the live game directory. -->
+    <LocalModsPath>$(MSBuildProjectDirectory)\artifacts\local-mods</LocalModsPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CityBikesDevelopment)' == 'true'">
+    <DefineConstants>$(DefineConstants);CITYBIKES_DEVELOPMENT</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup>
+    <CityBikesBuildFlavor>Public</CityBikesBuildFlavor>
+    <CityBikesBuildFlavor Condition="'$(CityBikesDevelopment)' == 'true'">Development</CityBikesBuildFlavor>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Newtonsoft.Json"><Private>false</Private></Reference>
+    <Reference Include="Unity.Burst"><Private>false</Private></Reference>
+    <Reference Include="Game">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Colossal.Core">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Colossal.Logging">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Colossal.IO.AssetDatabase">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Colossal.Localization">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Colossal.UI"><Private>false</Private></Reference>
+    <Reference Include="Colossal.UI.Binding">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.Entities">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.Collections">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.Mathematics"><Private>false</Private></Reference>
+    <Reference Include="Colossal.Mathematics"><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule"><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><Private>false</Private></Reference>
+    <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime"><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Update="System">
+      <Private>false</Private>
+    </Reference>
+    <Reference Update="System.Core">
+      <Private>false</Private>
+    </Reference>
+    <Reference Update="System.Data">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup><CityBikesMenuIcon Include="Assets\Icons\*.svg" /></ItemGroup>
+  <Target Name="InvalidateCityBikesBuildMarker" BeforeTargets="DeployWIP" Condition="'$(NeedBuild)' == 'true'">
+    <Delete Files="$(LocalModsPath)\BikesharePrototype\build-flavor.txt" />
+  </Target>
+  <Target Name="CopyCityBikesUI" AfterTargets="Build" Condition="'$(NeedBuild)' == 'true'">
+    <Copy SourceFiles="@(CityBikesMenuIcon)" DestinationFolder="$(LocalModsPath)\BikesharePrototype\Icons" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\UI\CityBikes.mjs" DestinationFiles="$(LocalModsPath)\BikesharePrototype\bikeshareprototype.mjs" />
+    <WriteLinesToFile File="$(LocalModsPath)\BikesharePrototype\build-flavor.txt" Lines="$(Configuration)-$(CityBikesBuildFlavor)" Overwrite="true" />
+  </Target>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Branding\citybikes.png" LogicalName="Bikeshareprototype.CityBikesLogo.png" />
+    <EmbeddedResource Include="Assets\Branding\sign.png" LogicalName="Bikeshareprototype.CityBikesSign.png" />
+    <Compile Remove="artifacts\**\*.cs" />
+    <!-- Retain the unvalidated circulation experiment as research, outside this build. -->
+    <Compile Remove="ReturnedBikePool.cs;ProviderNativeQueryTraceSystem.cs;TruckContainerMaterials.cs" />
+    <None Include="$(ModPropsFile)" Link="Properties\Mod.props" />
+    <None Include="$(ModTargetsFile)" Link="Properties\Mod.targets" />
+  </ItemGroup>
+
+</Project>

@@ -1,15 +1,19 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-MODULE = Path(__file__).resolve().parents[1] / "BikesharePrototype/verify_distribution.py"
+from CityBikes.journal_segments import read_capture
+
+MODULE = Path(__file__).resolve().parents[1] / "CityBikes/verify_distribution.py"
 spec = importlib.util.spec_from_file_location("distribution_verifier", MODULE)
 verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
 
 def row(name, **values):
     result = dict(session="session", eventName=name, tour="tour", asset="asset", loan="loan",
-                  van="1:1", source="source", destination="destination", frame=10,
+                  van="1:1", target="3:1", endpoint="4:1", source="source", destination="destination", frame=10,
                   fleet=4,stored=3,offered=0,rented=0,idle=0,held=0,cargo=1,cleanup=0,
                   distance=100.0,endpointDistance=1.0,pathEnd=True,bikeExists=False,
                   sourceFleet=3,sourceStored=2,destinationFleet=1,destinationStored=1,
@@ -25,6 +29,37 @@ def delivered_trace():
         row("bike_delivered",sourceFleet=2,destinationFleet=2,destinationStored=2,stored=4,cargo=0),
         row("tour_completed",asset="",stored=4,cargo=0),
     ]
+
+class PathOnlyReturnEvidenceTests(unittest.TestCase):
+    def trace(self):
+        before=row("path_return_ready",van="0:0",tour="",assetState=6,source="home",destination="home",sourceFleet=4,destinationFleet=4,sourceStored=3,destinationStored=3,stored=3,held=1,cargo=0,inbound=1)
+        after=dict(before,eventName="path_return_completed",stored=4,held=0,inbound=0,sourceStored=4,destinationStored=4)
+        return [before,after]
+
+    def test_observed_removal_restores_one_credit_to_same_home(self):
+        result=verifier.verify(self.trace(),required_completed=0)
+        self.assertTrue(result["passed"],result["errors"])
+
+    def test_visible_bike_cannot_restore_available_stock(self):
+        trace=self.trace();trace[0]["bikeExists"]=True
+        self.assertFalse(verifier.verify(trace,required_completed=0)["passed"])
+
+    def test_automatic_return_cannot_change_home(self):
+        trace=self.trace()
+        for entry in trace:entry["destination"]="another-station"
+        self.assertFalse(verifier.verify(trace,required_completed=0)["passed"])
+
+    def test_duplicate_completion_is_rejected(self):
+        trace=self.trace();trace.append(dict(trace[-1]))
+        self.assertFalse(verifier.verify(trace,required_completed=0)["passed"])
+
+    def test_inventory_partition_alone_does_not_prove_credit_return(self):
+        trace=self.trace();trace[-1].update(stored=3,held=1,inbound=1,sourceStored=3,destinationStored=3)
+        self.assertFalse(verifier.verify(trace,required_completed=0)["passed"])
+
+    def test_cargo_cannot_use_the_automatic_return_exception(self):
+        trace=self.trace();trace[0].update(held=0,cargo=1)
+        self.assertFalse(verifier.verify(trace,required_completed=0)["passed"])
 
 class DistributionEvidenceTests(unittest.TestCase):
     def test_loading_rejects_highway_or_unproved_walk_access(self):
@@ -109,6 +144,37 @@ class DistributionEvidenceTests(unittest.TestCase):
         rows=delivered_trace()[:3]+[row('tour_completed',asset='')]
         self.assertFalse(verifier.verify(rows)['passed'])
 
+    def test_later_delivery_cannot_validate_an_early_tour_completion(self):
+        trace = delivered_trace()
+        trace.insert(2, trace.pop())
+        result = verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("undelivered cargo" in error for error in result["errors"]))
+
+    def test_completed_empty_tour_cannot_accept_later_cargo(self):
+        trace = delivered_trace()
+        trace.insert(0, trace.pop())
+        result = verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("after tour completion" in error for error in result["errors"]))
+
+    def test_completed_tour_cannot_leave_bike_removal_unresolved(self):
+        trace = delivered_trace()
+        trace.insert(-1, row("loading_started", asset="pending", loan="pending-loan",
+                             bikeExists=True, held=1, cargo=0))
+        result = verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("pending bicycle removal" in error for error in result["errors"]))
+
+    def test_completion_also_requires_resolving_pending_removals_from_capture_start(self):
+        marker = dict(session="session", eventName="capture_started",
+                      inheritedTours=[dict(tour="older", van="1:1")],
+                      pendingLoads=[dict(tour="older", asset="old-asset", loan="old-loan",
+                                         source="source", van="1:1", stationStock=False)])
+        trace = [marker, row("tour_completed", tour="older", asset="", stored=4, cargo=0),
+                 row("tour_dispatched", asset="", stored=4, cargo=0), *delivered_trace()]
+        self.assertFalse(verifier.verify(trace)["passed"])
+
     def test_unfinished_manifest_cannot_prove_bulk_delivery(self):
         rows=delivered_trace()+[row('bike_loaded',asset='pending1',tour='unfinished',stationStock=True),row('bike_loaded',asset='pending2',tour='unfinished',stationStock=True,stored=2,cargo=2)]
         self.assertFalse(verifier.verify(rows,minimum_bulk=2)['passed'])
@@ -134,6 +200,33 @@ class DistributionEvidenceTests(unittest.TestCase):
         rows=delivered_trace()
         rows.append(rows[3].copy())
         self.assertFalse(verifier.verify(rows)["passed"])
+
+    def test_different_assets_cannot_load_the_same_loan(self):
+        trace = [row("bike_loaded", asset=asset, stationStock=True, stored=2, cargo=2)
+                 for asset in ("one", "two")]
+        for asset, stored, cargo in (("one", 2, 2), ("two", 3, 1)):
+            trace.append(row("delivery_ready", asset=asset, stationStock=True, stored=stored, cargo=cargo))
+            trace.append(row("bike_delivered", asset=asset, stationStock=True, sourceFleet=2,
+                             destinationFleet=2, destinationStored=2, stored=stored+1, cargo=cargo-1))
+        trace.append(row("tour_completed", asset="", stored=4, cargo=0))
+        result = verifier.verify(trace, minimum_bulk=2)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("loan loaded more than once" in error for error in result["errors"]))
+
+    def test_unidentified_or_invented_completion_cannot_meet_tour_threshold(self):
+        for tour in ("", "no-observed-delivery"):
+            with self.subTest(tour=tour):
+                trace = delivered_trace()
+                trace.append(row("tour_completed", tour=tour, asset="", stored=4, cargo=0))
+                self.assertFalse(verifier.verify(trace, required_completed=2)["passed"])
+
+    def test_tour_completion_requires_its_van_to_reach_the_depot(self):
+        for change in ({"van": "0:0"}, {"van": "2:1"}, {"target": ""},
+                       {"pathEnd": False}, {"endpointDistance": 31}, {"endpoint": "0:0"}):
+            with self.subTest(change=change):
+                trace = delivered_trace()
+                trace[-1].update(change)
+                self.assertFalse(verifier.verify(trace)["passed"])
 
     def test_native_bike_must_disappear_before_cargo(self):
         rows=delivered_trace()
@@ -167,9 +260,73 @@ class DistributionEvidenceTests(unittest.TestCase):
         self.assertEqual(result["pendingCargo"],1)
         self.assertEqual(result["delivered"],0)
 
+    def test_capture_with_a_recovered_write_gap_cannot_pass(self):
+        trace = delivered_trace()
+        trace.append(dict(session="session", eventName="journal_interrupted"))
+        result = verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("gap" in error for error in result["errors"]))
+
+    def test_resumed_empty_capture_cannot_use_the_previous_session_deliveries(self):
+        with TemporaryDirectory() as root:
+            journal = Path(root) / "distribution-events.jsonl"
+            previous = [dict(session="session", eventName="capture_started"),
+                        row("tour_dispatched", asset="", stored=4, cargo=0), *delivered_trace()]
+            restarted = dict(session="resumed", eventName="capture_started")
+            journal.write_text("\n".join(map(json.dumps, [*previous, restarted])), encoding="utf-8")
+            _, selected = read_capture(journal, "session", "resumed")
+            self.assertFalse(verifier.verify(selected)["passed"])
+            _, selected = read_capture(journal, "session", "session")
+            self.assertTrue(verifier.verify(selected)["passed"])
+
+    def test_inherited_cargo_can_be_delivered_but_does_not_prove_a_fresh_tour(self):
+        start = dict(session="session", eventName="capture_started",
+                     inheritedTours=[dict(tour="in-flight", van="1:1")],
+                     inheritedCargo=[dict(tour="in-flight", asset="existing", loan="existing-loan",
+                                          source="source", stationStock=False)])
+        earlier_cargo = [dict(event, tour="in-flight", asset="existing", loan="existing-loan")
+                         for event in delivered_trace()[2:]]
+        fresh = [row("tour_dispatched", asset="", stored=4, cargo=0), *delivered_trace()]
+        proof = verifier.verify([start, *earlier_cargo, *fresh])
+        self.assertTrue(proof["passed"], proof["errors"])
+        self.assertEqual((1, 1, 2), (proof["completedTours"], proof["loaded"], proof["delivered"]))
+        self.assertFalse(verifier.verify([start, *earlier_cargo])["passed"])
+        earlier_cargo[1]["loan"] = "different"
+        self.assertFalse(verifier.verify([start, *earlier_cargo, *fresh])["passed"])
+
+    def test_inherited_loading_needs_the_exact_pending_removal(self):
+        marker = dict(session="session", eventName="capture_started",
+                      inheritedTours=[dict(tour="tour", van="1:1")])
+        pending = dict(tour="tour", asset="asset", van="1:1", loan="loan",
+                       source="source", stationStock=False)
+        trace = delivered_trace()[1:]
+        self.assertFalse(verifier.verify([marker, *trace], required_completed=0)["passed"])
+        result = verifier.verify([dict(marker, pendingLoads=[pending]), *trace], required_completed=0)
+        self.assertTrue(result["passed"], result["errors"])
+
+    def test_inherited_recovery_needs_the_exact_pending_rendezvous(self):
+        marker = dict(session="session", eventName="capture_started",
+                      inheritedTours=[dict(tour="tour", van="2:1", recoveryTarget="rendezvous")],
+                      inheritedCargo=[dict(tour="tour", asset="asset", loan="loan",
+                                           source="source", stationStock=False)])
+        recovery = row("cargo_recovered", van="2:1", target="rendezvous")
+        tail = [dict(event, van="2:1") for event in delivered_trace()[2:]]
+        result = verifier.verify([marker, recovery, *tail], required_completed=0)
+        self.assertTrue(result["passed"], result["errors"])
+        recovery["target"] = "different"
+        self.assertFalse(verifier.verify([marker, recovery, *tail], required_completed=0)["passed"])
+
+    def test_new_capture_format_requires_dispatch_even_after_marker_expires(self):
+        trace = [dict(event, captureSchema=1) for event in delivered_trace()]
+        self.assertFalse(verifier.verify(trace)["passed"])
+        dispatched = row("tour_dispatched", captureSchema=1, asset="", stored=4, cargo=0)
+        self.assertTrue(verifier.verify([dispatched, *trace])["passed"])
+        self.assertFalse(verifier.verify([*trace, dispatched])["passed"])
+
     def test_station_stock_needs_no_native_bike_deletion(self):
         rows=delivered_trace()[1:]
-        rows[0]["stationStock"]=True
+        for event in rows[:3]:
+            event["stationStock"] = True
         result=verifier.verify(rows)
         self.assertTrue(result["passed"],result["errors"])
 
@@ -184,12 +341,45 @@ class DistributionEvidenceTests(unittest.TestCase):
         for event in rows[3:]: event["van"]="2:1"
         self.assertFalse(verifier.verify(rows)["passed"])
 
+    def test_detached_cargo_cannot_be_delivered_until_it_is_recovered(self):
+        for event in ("cargo_recovery_required", "cargo_parked_at_depot", "cargo_held_without_depot"):
+            with self.subTest(event=event):
+                trace = delivered_trace()
+                trace.insert(2, row(event, asset=""))
+                result = verifier.verify(trace)
+                self.assertFalse(result["passed"])
+                self.assertTrue(any("recovered stranded cargo" in error for error in result["errors"]))
+
+    def test_staged_cargo_can_deliver_after_a_verified_rendezvous(self):
+        trace = delivered_trace()
+        trace[2:2] = [row("cargo_parked_at_depot", asset=""),
+                      row("recovery_dispatched", van="2:1", target="rendezvous"),
+                      row("cargo_recovered", van="2:1", target="rendezvous")]
+        for event in trace[5:]:
+            event["van"] = "2:1"
+        result = verifier.verify(trace)
+        self.assertTrue(result["passed"], result["errors"])
+
     def test_verified_recovery_authorizes_replacement_delivery(self):
         rows=delivered_trace()
         rows[2:2]=[row("recovery_dispatched",van="2:1"),row("cargo_recovered",van="2:1")]
         for event in rows[4:]: event["van"]="2:1"
         result=verifier.verify(rows)
         self.assertTrue(result["passed"],result["errors"])
+
+    def test_replacement_van_must_confirm_its_own_delivery(self):
+        rows = delivered_trace()
+        rows[3:3] = [row("recovery_dispatched", van="2:1"), row("cargo_recovered", van="2:1")]
+        for event in rows[5:]:
+            event["van"] = "2:1"
+        self.assertFalse(verifier.verify(rows)["passed"])
+
+    def test_delivery_cannot_change_target_or_frame_after_preflight(self):
+        for change in ({"target": "4:1"}, {"frame": 11}):
+            with self.subTest(change=change):
+                trace = delivered_trace()
+                trace[3].update(change)
+                self.assertFalse(verifier.verify(trace)["passed"])
 
     def test_pre_spawn_recovery_dispatch_can_bind_at_native_arrival(self):
         rows=delivered_trace()
@@ -233,3 +423,85 @@ class MissingReconciliationEvidenceTests(unittest.TestCase):
     def test_durable_loading_intent_cannot_reconcile(self):
         rows=self.trace();rows[0]["assetState"]=3
         self.assertFalse(verifier.verify(rows,0)["passed"])
+
+
+class LocalRoundEvidenceTests(unittest.TestCase):
+    def dispatch(self, count=8, wait=0):
+        return row("tour_dispatched", localRound=True, plannedBikes=count, batchTarget=8,
+                   eligibleWaitMinutes=wait, partialWaitMinutes=5, plannedMetres=1200, tripBudgetMetres=2500)
+
+    def test_full_load_leaves_immediately(self):
+        self.assertTrue(verifier.verify([self.dispatch()], required_completed=0)["passed"])
+
+    def test_partial_wait_and_minimum_are_enforced(self):
+        for count, wait, expected in ((4, 4.9, False), (4, 5, True), (7, 5, True), (2, 99, False)):
+            with self.subTest(count=count, wait=wait):
+                self.assertEqual(verifier.verify([self.dispatch(count, wait)], required_completed=0)["passed"], expected)
+
+    def test_complete_trip_budget_is_checked(self):
+        event=self.dispatch();event["plannedMetres"]=2501
+        self.assertFalse(verifier.verify([event], required_completed=0)["passed"])
+
+    def test_arrival_must_fit_all_cargo(self):
+        trace=delivered_trace();trace[2].update(localRound=True, tourCargo=8, receivingSlots=2)
+        result=verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("whole cargo" in error for error in result["errors"]))
+
+    def test_incomplete_local_rounds_remain_visible(self):
+        result=verifier.verify([self.dispatch()], required_completed=0)
+        self.assertEqual((result["localDispatches"],result["fullLocalLoads"],result["incompleteLocalTours"]),(1,1,1))
+
+
+class UsefulRedistributionTests(unittest.TestCase):
+    def test_delivery_cannot_change_the_donor_flag_from_its_load_record(self):
+        trace = delivered_trace()[1:]
+        trace[0]["stationStock"] = True
+        for event in trace:
+            event.update(destination="source", sourceFleet=3, destinationFleet=3,
+                         sourceStored=2, destinationStored=2)
+        trace[2].update(sourceStored=3, destinationStored=3)
+        result = verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("loading record" in error for error in result["errors"]))
+
+    def test_delivery_cannot_change_loan_or_source_from_its_load_record(self):
+        for key in ("loan", "source"):
+            with self.subTest(key=key):
+                trace = delivered_trace()
+                trace[2][key] = trace[3][key] = "different"
+                result = verifier.verify(trace)
+                self.assertFalse(result["passed"])
+                self.assertTrue(any("loading record" in error for error in result["errors"]))
+
+    def test_required_delivery_evidence_cannot_match_by_omission(self):
+        for key in ("session", "loan", "source", "destination", "stationStock"):
+            with self.subTest(key=key):
+                trace = delivered_trace()
+                for event in trace:
+                    event.pop(key)
+                self.assertFalse(verifier.verify(trace)["passed"])
+
+    def test_loose_bike_load_must_match_the_source_in_its_deletion_intent(self):
+        trace = delivered_trace()
+        trace[0]["source"] = "different"
+        result = verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("deletion intent" in error for error in result["errors"]))
+
+    def test_donor_stock_must_not_be_credited_back_as_a_successful_refill(self):
+        trace=delivered_trace()[1:]
+        for event in trace:
+            event.update(stationStock=True,source="same-donor",destination="same-donor",sourceFleet=3,destinationFleet=3,sourceStored=2,destinationStored=2)
+        trace[2].update(sourceStored=3,destinationStored=3)
+        result=verifier.verify(trace)
+        self.assertFalse(result["passed"])
+        self.assertTrue(any("donor stock" in error.lower() for error in result["errors"]))
+
+    def test_a_finished_rental_can_return_to_its_home_station(self):
+        trace=delivered_trace()
+        for event in trace:
+            event.update(source="home",destination="home",sourceFleet=3,destinationFleet=3,sourceStored=2,destinationStored=2)
+        trace[3].update(sourceStored=3,destinationStored=3)
+        result=verifier.verify(trace)
+        self.assertTrue(result["passed"],result["errors"])
